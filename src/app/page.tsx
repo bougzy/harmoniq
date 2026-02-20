@@ -17,7 +17,7 @@ function ActivePanel() {
   const activeTab = useStore((s) => s.activeTab);
 
   return (
-    <div className="tab-content">
+    <div className="tab-content h-full">
       {activeTab === 'analyzer' && <AnalyzerPanel />}
       {activeTab === 'stems' && <StemsPanel />}
       {activeTab === 'piano' && <PianoPanel />}
@@ -30,15 +30,24 @@ function ActivePanel() {
 
 export default function Home() {
   return (
-    <div className="relative min-h-screen">
+    <div className="relative flex flex-col h-[100dvh] overflow-hidden">
       <BackgroundCanvas />
+
+      {/* Top bar */}
       <TopBar />
-      <div className="flex">
-        <TabNav />
-        <main className="flex-1 md:ml-56 pb-20 md:pb-4 pt-16 px-4 relative z-10">
+
+      {/* Content row: sidebar (desktop) + main panel */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        {/* Desktop sidebar */}
+        <TabNav variant="sidebar" />
+
+        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1.5 sm:px-3 md:px-4 py-1 sm:py-2 relative z-10">
           <ActivePanel />
         </main>
       </div>
+
+      {/* Mobile bottom tab bar */}
+      <TabNav variant="bottom" />
     </div>
   );
 }

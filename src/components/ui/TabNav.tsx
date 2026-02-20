@@ -10,73 +10,39 @@ import {
   FolderOpen,
 } from 'lucide-react';
 import { useStore } from '@/store/useStore';
+import { useViewport } from '@/lib/hooks/useViewport';
 import type { TabName } from '@/types/music';
 import type { LucideIcon } from 'lucide-react';
 
 interface TabDef {
   id: TabName;
   label: string;
+  shortLabel: string;
   icon: LucideIcon;
 }
 
 const tabs: TabDef[] = [
-  { id: 'analyzer', label: 'Analyzer', icon: AudioWaveform },
-  { id: 'stems', label: 'Stems', icon: Layers },
-  { id: 'piano', label: 'Piano', icon: Music2 },
-  { id: 'drums', label: 'Drums', icon: Disc3 },
-  { id: 'eartraining', label: 'Ear Training', icon: Brain },
-  { id: 'library', label: 'Library', icon: FolderOpen },
+  { id: 'analyzer', label: 'Analyzer', shortLabel: 'Analyze', icon: AudioWaveform },
+  { id: 'stems', label: 'Stems', shortLabel: 'Stems', icon: Layers },
+  { id: 'piano', label: 'Piano', shortLabel: 'Piano', icon: Music2 },
+  { id: 'drums', label: 'Drums', shortLabel: 'Drums', icon: Disc3 },
+  { id: 'eartraining', label: 'Ear Training', shortLabel: 'Ear', icon: Brain },
+  { id: 'library', label: 'Library', shortLabel: 'Library', icon: FolderOpen },
 ];
 
-export default function TabNav(): React.JSX.Element {
+interface TabNavProps {
+  variant?: 'sidebar' | 'bottom';
+}
+
+export default function TabNav({ variant }: TabNavProps): React.JSX.Element | null {
   const activeTab = useStore((s) => s.activeTab);
   const setActiveTab = useStore((s) => s.setActiveTab);
+  const { isMobileLandscape } = useViewport();
 
-  return (
-    <>
-      {/* Mobile: Fixed bottom bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-surface/80 backdrop-blur-xl border-t border-border">
-        <div className="flex items-center justify-around h-16 px-1">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`
-                  flex flex-col items-center justify-center gap-0.5 w-full h-full
-                  rounded-lg transition-all duration-200
-                  ${
-                    isActive
-                      ? 'text-accent-bright'
-                      : 'text-text-muted hover:text-text-secondary'
-                  }
-                `}
-              >
-                <div
-                  className={`
-                    relative p-1.5 rounded-lg transition-all duration-200
-                    ${
-                      isActive
-                        ? 'bg-accent/20 shadow-[0_0_12px_rgba(124,58,237,0.3)]'
-                        : ''
-                    }
-                  `}
-                >
-                  <Icon className="h-5 w-5" />
-                </div>
-                <span className="text-[10px] font-body leading-tight">
-                  {tab.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
-      {/* Desktop: Fixed left sidebar */}
-      <nav className="hidden md:fixed md:top-14 md:left-0 md:bottom-0 md:flex flex-col w-56 bg-panel/60 backdrop-blur-md border-r border-border py-4 px-2 gap-1 overflow-y-auto z-40">
+  // Desktop sidebar
+  if (variant === 'sidebar') {
+    return (
+      <nav className="hidden md:flex flex-col flex-shrink-0 w-48 lg:w-56 bg-panel/60 backdrop-blur-md border-r border-border py-3 px-2 gap-1 overflow-y-auto z-40">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -103,6 +69,59 @@ export default function TabNav(): React.JSX.Element {
           );
         })}
       </nav>
-    </>
-  );
+    );
+  }
+
+  // Mobile bottom bar
+  if (variant === 'bottom') {
+    return (
+      <nav className="md:hidden flex-shrink-0 z-50 bg-surface/80 backdrop-blur-xl border-t border-border safe-area-bottom">
+        <div
+          className="flex items-center justify-around px-0.5"
+          style={{ height: isMobileLandscape ? '2.25rem' : '3.25rem' }}
+        >
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`
+                  flex flex-col items-center justify-center gap-0.5 w-full h-full
+                  rounded-lg transition-all duration-200
+                  ${
+                    isActive
+                      ? 'text-accent-bright'
+                      : 'text-text-muted hover:text-text-secondary'
+                  }
+                `}
+              >
+                <div
+                  className={`
+                    relative rounded-lg transition-all duration-200
+                    ${isMobileLandscape ? 'p-0.5' : 'p-1'}
+                    ${
+                      isActive
+                        ? 'bg-accent/20 shadow-[0_0_12px_rgba(124,58,237,0.3)]'
+                        : ''
+                    }
+                  `}
+                >
+                  <Icon className={isMobileLandscape ? 'h-3.5 w-3.5' : 'h-5 w-5'} />
+                </div>
+                {!isMobileLandscape && (
+                  <span className="text-[9px] font-body leading-tight">
+                    {tab.shortLabel}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    );
+  }
+
+  return null;
 }

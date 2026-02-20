@@ -32,6 +32,17 @@ html, body {
   color: var(--text-primary);
   font-family: var(--font-body), sans-serif;
   overflow-x: hidden;
+  overscroll-behavior: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Safe areas for notched phones */
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.safe-area-top {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 /* Grid pattern overlay */
@@ -323,4 +334,36 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 50%;
   border: none;
   box-shadow: 0 0 6px rgba(124, 58, 237, 0.5);
+}
+
+/* Prevent text selection and callouts on touch */
+.touch-none {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+
+/* Fill-height panels for landscape */
+.panel-fill {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Horizontal scroll container for mobile controls */
+.controls-scroll {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.controls-scroll::-webkit-scrollbar {
+  display: none;
 }

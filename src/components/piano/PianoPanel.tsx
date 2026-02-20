@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { pianoSynth } from '@/lib/instruments/pianoSynth';
 import { useStore } from '@/store/useStore';
+import { useViewport } from '@/lib/hooks/useViewport';
 import {
   getSolfege,
   buildScale,
@@ -71,10 +72,10 @@ const KEY_MAP: Record<string, { semitone: number; octaveOffset: number }> = {
   ';': { semitone: 4, octaveOffset: 1 },
 };
 
-const WHITE_KEY_W = 48;
-const BLACK_KEY_W = 32;
-const START_OCTAVE = 3;
-const END_OCTAVE = 6;
+// Minimum comfortable key width for touch targets (px)
+const MIN_KEY_W = 32;
+const FULL_START_OCTAVE = 3;
+const FULL_END_OCTAVE = 6;
 
 const AUTO_KEY_MIN_NOTES = 4;
 const AUTO_KEY_MIN_CONFIDENCE = 0.4;
@@ -111,10 +112,10 @@ function noteId(note: string, octave: number): string {
   return `${note}${octave}`;
 }
 
-function buildKeyboard(): PianoKeyData[] {
+function buildKeyboard(startOctave: number, endOctave: number): PianoKeyData[] {
   const keys: PianoKeyData[] = [];
-  for (let oct = START_OCTAVE; oct <= END_OCTAVE; oct++) {
-    const notes = oct === END_OCTAVE ? ['C'] : [...ALL_NOTES];
+  for (let oct = startOctave; oct <= endOctave; oct++) {
+    const notes = oct === endOctave ? ['C'] : [...ALL_NOTES];
     for (const n of notes) {
       const isBlack = n.includes('#');
       keys.push({
@@ -129,13 +130,13 @@ function buildKeyboard(): PianoKeyData[] {
   return keys;
 }
 
-function getBlackKeyLeftStatic(key: PianoKeyData): number {
-  const octaveWhiteStart = (key.octave - START_OCTAVE) * 7;
+function getBlackKeyLeft(key: PianoKeyData, startOctave: number, keyWidth: number, blackKeyWidth: number): number {
+  const octaveWhiteStart = (key.octave - startOctave) * 7;
   const noteIndex = ALL_NOTES.indexOf(key.note as (typeof ALL_NOTES)[number]);
   const whiteKeyBefore = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][noteIndex];
   const offset = BLACK_KEY_OFFSETS[whiteKeyBefore];
   if (offset === undefined) return 0;
-  return (octaveWhiteStart + offset) * WHITE_KEY_W - BLACK_KEY_W / 2;
+  return (octaveWhiteStart + offset) * keyWidth - blackKeyWidth / 2;
 }
 
 // ---------------------------------------------------------------------------
@@ -145,27 +146,31 @@ function getBlackKeyLeftStatic(key: PianoKeyData): number {
 interface WhiteKeyProps {
   keyData: PianoKeyData;
   idx: number;
+  keyWidth: number;
   isActive: boolean;
   inScale: boolean;
-  isLocked: boolean; // true if key-lock is on and this note is NOT in scale
-  labelMode: LabelMode;
+  isLocked: boolean;
+  showLabel: boolean;
   labelText: string;
   onDown: (id: string, midi: number) => void;
   onUp: (id: string, midi: number) => void;
   activeNotesRef: React.RefObject<Set<string>>;
+  compact: boolean;
 }
 
 const WhiteKey = React.memo(function WhiteKey({
   keyData,
   idx,
+  keyWidth,
   isActive,
   inScale,
   isLocked,
-  labelMode,
+  showLabel,
   labelText,
   onDown,
   onUp,
   activeNotesRef,
+  compact,
 }: WhiteKeyProps) {
   const id = noteId(keyData.note, keyData.octave);
 
@@ -188,9 +193,9 @@ const WhiteKey = React.memo(function WhiteKey({
       }}
       className="absolute top-0 flex flex-col items-center justify-end rounded-b-lg transition-all duration-75"
       style={{
-        width: `${WHITE_KEY_W}px`,
+        width: `${keyWidth}px`,
         height: '100%',
-        left: `${idx * WHITE_KEY_W}px`,
+        left: `${idx * keyWidth}px`,
         touchAction: 'none',
         background: isActive
           ? `linear-gradient(180deg, ${THEME.accentBright} 0%, ${THEME.accent} 100%)`
@@ -217,24 +222,26 @@ const WhiteKey = React.memo(function WhiteKey({
     >
       {inScale && !isActive && !isLocked && (
         <div
-          className="absolute top-2.5 h-1.5 w-1.5 rounded-full"
+          className="absolute top-2 h-1.5 w-1.5 rounded-full"
           style={{ backgroundColor: THEME.accent, opacity: 0.5 }}
         />
       )}
-      {keyData.note === 'C' && (
+      {keyData.note === 'C' && !compact && (
         <span
-          className="absolute top-1 font-mono text-[8px] font-bold"
+          className="absolute top-0.5 font-mono font-bold"
           style={{
+            fontSize: Math.max(7, Math.min(9, keyWidth * 0.18)) + 'px',
             color: isActive ? 'rgba(240,240,255,0.7)' : 'rgba(100,100,120,0.5)',
           }}
         >
           C{keyData.octave}
         </span>
       )}
-      {labelMode !== 'Off' && (
+      {showLabel && (
         <span
-          className="mb-2 font-display text-[10px] font-semibold select-none leading-none"
+          className="mb-1 font-display font-semibold select-none leading-none"
           style={{
+            fontSize: Math.max(8, Math.min(11, keyWidth * 0.22)) + 'px',
             color: isActive ? THEME.textPrimary : isLocked ? '#aaa' : THEME.textDim,
           }}
         >
@@ -250,7 +257,8 @@ interface BlackKeyProps {
   isActive: boolean;
   isLocked: boolean;
   leftPx: number;
-  labelMode: LabelMode;
+  blackKeyWidth: number;
+  showLabel: boolean;
   labelText: string;
   onDown: (id: string, midi: number) => void;
   onUp: (id: string, midi: number) => void;
@@ -262,7 +270,8 @@ const BlackKey = React.memo(function BlackKey({
   isActive,
   isLocked,
   leftPx,
-  labelMode,
+  blackKeyWidth,
+  showLabel,
   labelText,
   onDown,
   onUp,
@@ -289,7 +298,7 @@ const BlackKey = React.memo(function BlackKey({
       }}
       className="absolute top-0 flex flex-col items-center justify-end rounded-b-md transition-all duration-75"
       style={{
-        width: `${BLACK_KEY_W}px`,
+        width: `${blackKeyWidth}px`,
         height: '63%',
         left: `${leftPx}px`,
         zIndex: 10,
@@ -311,10 +320,11 @@ const BlackKey = React.memo(function BlackKey({
         opacity: isLocked ? 0.35 : 1,
       }}
     >
-      {labelMode !== 'Off' && !isLocked && (
+      {showLabel && !isLocked && (
         <span
-          className="mb-1.5 font-display text-[9px] font-semibold select-none leading-none"
+          className="mb-1 font-display font-semibold select-none leading-none"
           style={{
+            fontSize: Math.max(7, Math.min(10, blackKeyWidth * 0.28)) + 'px',
             color: isActive ? THEME.textPrimary : '#8a8aa0',
           }}
         >
@@ -333,6 +343,7 @@ export default function PianoPanel() {
   // -- Store --
   const currentKey = useStore((s) => s.currentKey);
   const setCurrentKey = useStore((s) => s.setCurrentKey);
+  const { isMobile, isMobileLandscape } = useViewport();
 
   // -- Local state --
   const [activeNotes, setActiveNotes] = useState<Set<string>>(new Set());
@@ -343,7 +354,11 @@ export default function PianoPanel() {
   const [audioReady, setAudioReady] = useState(false);
   const [autoDetect, setAutoDetect] = useState(true);
   const [manualKey, setManualKey] = useState<string>('');
-  const [keyLock, setKeyLock] = useState(false); // when true, only scale notes play
+  const [keyLock, setKeyLock] = useState(false);
+
+  // Container sizing
+  const keyboardContainerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(0);
 
   // Refs for event handlers
   const sustainRef = useRef(sustain);
@@ -352,11 +367,9 @@ export default function PianoPanel() {
   const heldKeysRef = useRef<Set<string>>(new Set());
   const sustainedNotesRef = useRef<Set<string>>(new Set());
   const activeNotesRef = useRef<Set<string>>(activeNotes);
-
-  // Track midi->id mapping for cleanup
   const midiToIdRef = useRef<Map<number, string>>(new Map());
 
-  // Auto-key detection: chroma accumulator
+  // Auto-key detection
   const chromaAccumRef = useRef<number[]>(new Array(12).fill(0));
   const noteCountRef = useRef(0);
   const autoDetectRef = useRef(autoDetect);
@@ -372,10 +385,88 @@ export default function PianoPanel() {
   useEffect(() => { autoDetectRef.current = autoDetect; }, [autoDetect]);
   useEffect(() => { keyLockRef.current = keyLock; }, [keyLock]);
 
-  // -- Derived data --
-  const allKeys = useMemo(() => buildKeyboard(), []);
+  // ---------------------------------------------------------------------------
+  // ResizeObserver for dynamic key sizing
+  // ---------------------------------------------------------------------------
 
-  // Determine the effective key (manual selection overrides auto-detect)
+  useEffect(() => {
+    const el = keyboardContainerRef.current;
+    if (!el) return;
+
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? 0;
+      if (w > 0) setContainerWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // ---------------------------------------------------------------------------
+  // Compute visible octave range and key sizes
+  // ---------------------------------------------------------------------------
+
+  const { visibleKeys, whiteKeys, blackKeys, whiteKeyWidth, blackKeyWidth, visStartOctave } = useMemo(() => {
+    if (containerWidth === 0) {
+      // Render nothing until measured
+      return {
+        visibleKeys: [] as PianoKeyData[],
+        whiteKeys: [] as PianoKeyData[],
+        blackKeys: [] as PianoKeyData[],
+        whiteKeyWidth: 40,
+        blackKeyWidth: 26,
+        visStartOctave: FULL_START_OCTAVE,
+      };
+    }
+
+    // Full range
+    const fullWhiteCount = (FULL_END_OCTAVE - FULL_START_OCTAVE) * 7 + 1; // 22
+
+    // How many white keys fit at minimum width?
+    const maxFitting = Math.floor(containerWidth / MIN_KEY_W);
+
+    let numOctaves: number;
+    let startOct: number;
+    let endOct: number;
+
+    if (maxFitting >= fullWhiteCount) {
+      // Show full range
+      numOctaves = FULL_END_OCTAVE - FULL_START_OCTAVE;
+      startOct = FULL_START_OCTAVE;
+      endOct = FULL_END_OCTAVE;
+    } else {
+      // Show fewer octaves, centered on baseOctave
+      numOctaves = Math.max(1, Math.floor((maxFitting - 1) / 7));
+      // Try to center on baseOctave
+      startOct = Math.max(1, Math.min(7 - numOctaves, baseOctave - Math.floor(numOctaves / 2)));
+      endOct = startOct + numOctaves;
+      // Clamp
+      if (endOct > 8) {
+        endOct = 8;
+        startOct = endOct - numOctaves;
+      }
+    }
+
+    const keys = buildKeyboard(startOct, endOct);
+    const whites = keys.filter((k) => !k.isBlack);
+    const blacks = keys.filter((k) => k.isBlack);
+
+    const wkw = containerWidth / whites.length;
+    const bkw = wkw * 0.65;
+
+    return {
+      visibleKeys: keys,
+      whiteKeys: whites,
+      blackKeys: blacks,
+      whiteKeyWidth: wkw,
+      blackKeyWidth: bkw,
+      visStartOctave: startOct,
+    };
+  }, [containerWidth, baseOctave]);
+
+  // ---------------------------------------------------------------------------
+  // Derived data
+  // ---------------------------------------------------------------------------
+
   const effectiveKey = useMemo<DetectedKey | null>(() => {
     if (manualKey && manualKey !== '') {
       const parts = manualKey.split(' ');
@@ -407,15 +498,11 @@ export default function PianoPanel() {
     }
   }, [effectiveKey]);
 
-  // Keep scaleNotesRef in sync
   useEffect(() => { scaleNotesRef.current = scaleNotes; }, [scaleNotes]);
 
-  const whiteKeys = useMemo(() => allKeys.filter((k) => !k.isBlack), [allKeys]);
-  const blackKeys = useMemo(() => allKeys.filter((k) => k.isBlack), [allKeys]);
-
   const blackKeyPositions = useMemo(
-    () => blackKeys.map((k) => getBlackKeyLeftStatic(k)),
-    [blackKeys],
+    () => blackKeys.map((k) => getBlackKeyLeft(k, visStartOctave, whiteKeyWidth, blackKeyWidth)),
+    [blackKeys, visStartOctave, whiteKeyWidth, blackKeyWidth],
   );
 
   // ---------------------------------------------------------------------------
@@ -433,16 +520,14 @@ export default function PianoPanel() {
   }, [audioReady]);
 
   // ---------------------------------------------------------------------------
-  // Auto-key detection from played notes
+  // Auto-key detection
   // ---------------------------------------------------------------------------
 
   const updateAutoKey = useCallback(() => {
     if (!autoDetectRef.current) return;
     if (noteCountRef.current < AUTO_KEY_MIN_NOTES) return;
-
     const chroma = [...chromaAccumRef.current];
     const detected = detectKey(chroma);
-
     if (detected.confidence >= AUTO_KEY_MIN_CONFIDENCE) {
       setCurrentKey(detected);
     }
@@ -454,12 +539,12 @@ export default function PianoPanel() {
   }, []);
 
   // ---------------------------------------------------------------------------
-  // Check if a note is allowed (for key-lock mode)
+  // Key-lock helpers
   // ---------------------------------------------------------------------------
 
   const isNoteAllowed = useCallback((note: string): boolean => {
     if (!keyLockRef.current) return true;
-    if (scaleNotesRef.current.size === 0) return true; // no key set, allow all
+    if (scaleNotesRef.current.size === 0) return true;
     const cleanNote = note.replace(/\d/g, '');
     return scaleNotesRef.current.has(cleanNote);
   }, []);
@@ -469,10 +554,8 @@ export default function PianoPanel() {
   // ---------------------------------------------------------------------------
 
   const triggerNoteOn = useCallback((id: string, midi: number) => {
-    // Check key-lock
     const noteName = ALL_NOTES[midi % 12];
     if (!isNoteAllowed(noteName)) return;
-
     ensureAudio();
     pianoSynth.noteOn(midi, velocityRef.current);
     midiToIdRef.current.set(midi, id);
@@ -484,12 +567,9 @@ export default function PianoPanel() {
     if (sustainRef.current) {
       sustainedNotesRef.current.add(id);
     }
-
-    // Accumulate for auto-key detection
     const pc = midi % 12;
     chromaAccumRef.current[pc] += 1;
     noteCountRef.current += 1;
-
     if (noteCountRef.current >= AUTO_KEY_MIN_NOTES && noteCountRef.current % 2 === 0) {
       updateAutoKey();
     }
@@ -509,7 +589,6 @@ export default function PianoPanel() {
     });
   }, []);
 
-  // Panic: stop ALL sound immediately
   const panicStopAll = useCallback(() => {
     pianoSynth.allNotesOff();
     setActiveNotes(new Set());
@@ -527,11 +606,10 @@ export default function PianoPanel() {
   }, []);
 
   // ---------------------------------------------------------------------------
-  // Global safety handlers - prevent stuck notes
+  // Global safety handlers
   // ---------------------------------------------------------------------------
 
   useEffect(() => {
-    // When window loses focus, release everything
     const handleBlur = () => {
       pianoSynth.allNotesOff();
       setActiveNotes(new Set());
@@ -539,28 +617,20 @@ export default function PianoPanel() {
       heldKeysRef.current.clear();
       midiToIdRef.current.clear();
     };
-
-    // Catch any pointer release that happens outside key elements
     const handleGlobalPointerUp = () => {
-      // Release any notes that are still visually active
       if (activeNotesRef.current.size > 0 && !sustainRef.current) {
         pianoSynth.allNotesOff();
         setActiveNotes(new Set());
         midiToIdRef.current.clear();
       }
     };
-
-    // Visibility change (tab switch, minimize, etc.)
     const handleVisibilityChange = () => {
-      if (document.hidden) {
-        handleBlur();
-      }
+      if (document.hidden) handleBlur();
     };
 
     window.addEventListener('blur', handleBlur);
     window.addEventListener('pointerup', handleGlobalPointerUp);
     document.addEventListener('visibilitychange', handleVisibilityChange);
-
     return () => {
       window.removeEventListener('blur', handleBlur);
       window.removeEventListener('pointerup', handleGlobalPointerUp);
@@ -569,22 +639,20 @@ export default function PianoPanel() {
   }, []);
 
   // ---------------------------------------------------------------------------
-  // Sustain toggle
+  // Sustain
   // ---------------------------------------------------------------------------
 
   const handleSustainToggle = useCallback(() => {
     setSustain((prev) => {
       const next = !prev;
       pianoSynth.setSustain(next);
-      if (!next) {
-        releaseAllNotes();
-      }
+      if (!next) releaseAllNotes();
       return next;
     });
   }, [releaseAllNotes]);
 
   // ---------------------------------------------------------------------------
-  // Label mode cycle
+  // Label mode
   // ---------------------------------------------------------------------------
 
   const cycleLabelMode = useCallback(() => {
@@ -596,7 +664,7 @@ export default function PianoPanel() {
   }, []);
 
   // ---------------------------------------------------------------------------
-  // Keyboard mapping for computer keys
+  // Keyboard mapping
   // ---------------------------------------------------------------------------
 
   const resolveKeyboardNote = useCallback(
@@ -604,64 +672,36 @@ export default function PianoPanel() {
       const lower = key.toLowerCase();
       const mapping = KEY_MAP[lower === ';' ? ';' : lower];
       if (!mapping) return null;
-
       const oct = baseOctaveRef.current + mapping.octaveOffset;
       const note = ALL_NOTES[mapping.semitone];
-      return {
-        id: noteId(note, oct),
-        midi: midiNumber(note, oct),
-      };
+      return { id: noteId(note, oct), midi: midiNumber(note, oct) };
     },
     [],
   );
-
-  // ---------------------------------------------------------------------------
-  // Keyboard event listeners
-  // ---------------------------------------------------------------------------
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
       const key = e.key.toLowerCase();
-
-      // Escape = panic stop
-      if (key === 'escape') {
-        panicStopAll();
-        return;
-      }
-
-      if (key === 'z') {
-        setBaseOctave((prev) => Math.max(1, prev - 1));
-        return;
-      }
-      if (key === 'x') {
-        setBaseOctave((prev) => Math.min(7, prev + 1));
-        return;
-      }
-
+      if (key === 'escape') { panicStopAll(); return; }
+      if (key === 'z') { setBaseOctave((prev) => Math.max(1, prev - 1)); return; }
+      if (key === 'x') { setBaseOctave((prev) => Math.min(7, prev + 1)); return; }
       const resolved = resolveKeyboardNote(e.key);
       if (!resolved) return;
-
       if (heldKeysRef.current.has(key)) return;
       heldKeysRef.current.add(key);
-
       triggerNoteOn(resolved.id, resolved.midi);
     };
-
     const handleKeyUp = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       if (!heldKeysRef.current.has(key)) return;
       heldKeysRef.current.delete(key);
-
       const resolved = resolveKeyboardNote(e.key);
       if (!resolved) return;
-
       triggerNoteOff(resolved.id, resolved.midi);
     };
-
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     return () => {
@@ -671,7 +711,7 @@ export default function PianoPanel() {
   }, [resolveKeyboardNote, triggerNoteOn, triggerNoteOff, panicStopAll]);
 
   // ---------------------------------------------------------------------------
-  // Render label for a key
+  // Label helpers
   // ---------------------------------------------------------------------------
 
   const getLabel = useCallback(
@@ -705,20 +745,19 @@ export default function PianoPanel() {
     [resetAutoKey],
   );
 
-  // Build key options
   const keyOptions = useMemo(() => {
     const options: { value: string; label: string }[] = [
-      { value: '', label: 'All Keys (Chromatic)' },
+      { value: '', label: 'Chromatic' },
     ];
     for (const root of NOTE_NAMES) {
-      options.push({ value: `${root} major`, label: `${root} Major` });
-      options.push({ value: `${root} minor`, label: `${root} Minor` });
+      options.push({ value: `${root} major`, label: `${root} Maj` });
+      options.push({ value: `${root} minor`, label: `${root} Min` });
     }
     return options;
   }, []);
 
   // ---------------------------------------------------------------------------
-  // Check if a note is in the current scale (for highlighting)
+  // Scale helpers
   // ---------------------------------------------------------------------------
 
   const isInScale = useCallback(
@@ -729,7 +768,6 @@ export default function PianoPanel() {
     [scaleNotes],
   );
 
-  // Check if a note should be locked (key-lock on + note NOT in scale)
   const isNoteLocked = useCallback(
     (note: string): boolean => {
       if (!keyLock) return false;
@@ -743,197 +781,122 @@ export default function PianoPanel() {
   // Render
   // ---------------------------------------------------------------------------
 
-  const totalWhiteKeys = whiteKeys.length;
-  const keyboardWidth = totalWhiteKeys * WHITE_KEY_W;
+  const showLabels = labelMode !== 'Off' && whiteKeyWidth > 24;
+  const compact = isMobileLandscape;
+  const keyboardWidth = whiteKeys.length * whiteKeyWidth;
+
+  // Button style helper
+  const btnCls = (active: boolean, color?: string) =>
+    `flex items-center gap-1 rounded-md font-body font-semibold uppercase tracking-wider transition-all duration-150 flex-shrink-0 ${
+      compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs'
+    }`;
+
+  const btnStyle = (active: boolean, activeColor: string, activeBorder: string) => ({
+    backgroundColor: active ? activeColor : THEME.surface,
+    color: active ? (activeColor === THEME.gold ? '#000' : THEME.textPrimary) : THEME.textMuted,
+    border: `1px solid ${active ? activeBorder : THEME.border}`,
+    boxShadow: active ? `0 0 10px ${activeBorder}40` : 'none',
+  });
 
   return (
-    <div
-      className="flex flex-col gap-4 rounded-xl p-4"
-      style={{
-        backgroundColor: THEME.panel,
-        border: `1px solid ${THEME.border}`,
-      }}
-    >
+    <div className="panel-fill" style={{ gap: compact ? '2px' : '6px' }}>
       {/* ================================================================== */}
-      {/*  Controls Bar                                                      */}
+      {/*  Controls Bar (single scrollable row)                              */}
       {/* ================================================================== */}
-      <div className="flex flex-wrap items-center gap-3">
-        {/* Octave display */}
-        <div className="flex items-center gap-2">
-          <span
-            className="text-xs font-body uppercase tracking-wider"
-            style={{ color: THEME.textMuted }}
+      <div
+        className="controls-scroll"
+        style={{
+          padding: compact ? '2px 4px' : '4px 8px',
+          backgroundColor: THEME.panel,
+          border: `1px solid ${THEME.border}`,
+          borderRadius: '8px',
+        }}
+      >
+        {/* Octave */}
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <span className={`font-body uppercase tracking-wider ${compact ? 'text-[9px]' : 'text-[10px]'}`} style={{ color: THEME.textMuted }}>Oct</span>
+          <button
+            onClick={() => setBaseOctave((prev) => Math.max(1, prev - 1))}
+            className={`rounded font-mono font-semibold ${compact ? 'px-1 py-0 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'}`}
+            style={{ backgroundColor: THEME.border, color: THEME.textMuted }}
           >
-            Octave
-          </span>
-          <div
-            className="flex items-center gap-1 rounded-lg px-3 py-1.5"
-            style={{ backgroundColor: THEME.surface, border: `1px solid ${THEME.border}` }}
+            -
+          </button>
+          <span className={`min-w-[1rem] text-center font-mono font-bold ${compact ? 'text-xs' : 'text-sm'}`} style={{ color: THEME.textPrimary }}>{baseOctave}</span>
+          <button
+            onClick={() => setBaseOctave((prev) => Math.min(7, prev + 1))}
+            className={`rounded font-mono font-semibold ${compact ? 'px-1 py-0 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'}`}
+            style={{ backgroundColor: THEME.border, color: THEME.textMuted }}
           >
-            <button
-              onClick={() => setBaseOctave((prev) => Math.max(1, prev - 1))}
-              className="rounded px-1.5 py-0.5 text-[10px] font-mono font-semibold transition-colors hover:opacity-80"
-              style={{ backgroundColor: THEME.border, color: THEME.textMuted }}
-              aria-label="Octave down"
-            >
-              Z
-            </button>
-            <span
-              className="mx-1 min-w-[1.5rem] text-center font-mono text-sm font-bold"
-              style={{ color: THEME.textPrimary }}
-            >
-              {baseOctave}
-            </span>
-            <button
-              onClick={() => setBaseOctave((prev) => Math.min(7, prev + 1))}
-              className="rounded px-1.5 py-0.5 text-[10px] font-mono font-semibold transition-colors hover:opacity-80"
-              style={{ backgroundColor: THEME.border, color: THEME.textMuted }}
-              aria-label="Octave up"
-            >
-              X
-            </button>
+            +
+          </button>
+        </div>
+
+        {/* Divider */}
+        <div className="w-px h-4 flex-shrink-0" style={{ backgroundColor: THEME.border }} />
+
+        {/* Velocity - hide in landscape mobile */}
+        {!compact && (
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <span className="text-[10px] font-body uppercase tracking-wider" style={{ color: THEME.textMuted }}>Vel</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={velocity}
+              onChange={(e) => setVelocity(parseFloat(e.target.value))}
+              className="h-1 w-16 cursor-pointer appearance-none rounded-full"
+              style={{ background: `linear-gradient(to right, ${THEME.accent} ${velocity * 100}%, ${THEME.border} ${velocity * 100}%)` }}
+            />
+            <span className="min-w-[1.5rem] font-mono text-[10px]" style={{ color: THEME.textPrimary }}>{velocity.toFixed(2)}</span>
           </div>
-        </div>
+        )}
 
-        {/* Velocity slider */}
-        <div className="flex items-center gap-2">
-          <span
-            className="text-xs font-body uppercase tracking-wider"
-            style={{ color: THEME.textMuted }}
-          >
-            Velocity
-          </span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={velocity}
-            onChange={(e) => setVelocity(parseFloat(e.target.value))}
-            className="h-1.5 w-24 cursor-pointer appearance-none rounded-full"
-            style={{
-              background: `linear-gradient(to right, ${THEME.accent} ${velocity * 100}%, ${THEME.border} ${velocity * 100}%)`,
-            }}
-          />
-          <span
-            className="min-w-[2rem] font-mono text-xs"
-            style={{ color: THEME.textPrimary }}
-          >
-            {velocity.toFixed(2)}
-          </span>
-        </div>
-
-        {/* Sustain toggle */}
-        <button
-          onClick={handleSustainToggle}
-          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-body font-semibold uppercase tracking-wider transition-all duration-150"
-          style={{
-            backgroundColor: sustain ? THEME.accent : THEME.surface,
-            color: sustain ? THEME.textPrimary : THEME.textMuted,
-            border: `1px solid ${sustain ? THEME.accentBright : THEME.border}`,
-            boxShadow: sustain ? `0 0 12px rgba(124, 58, 237, 0.3)` : 'none',
-          }}
-        >
-          Sustain
+        {/* Sustain */}
+        <button onClick={handleSustainToggle} className={btnCls(sustain)} style={btnStyle(sustain, THEME.accent, THEME.accentBright)}>
+          {compact ? 'Sus' : 'Sustain'}
         </button>
 
-        {/* Label mode toggle */}
-        <button
-          onClick={cycleLabelMode}
-          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-body font-semibold uppercase tracking-wider transition-all duration-150"
-          style={{
-            backgroundColor: THEME.surface,
-            color: labelMode !== 'Off' ? THEME.cyan : THEME.textMuted,
-            border: `1px solid ${labelMode !== 'Off' ? THEME.cyan : THEME.border}`,
-          }}
-        >
-          {labelMode === 'Notes' && 'Notes'}
-          {labelMode === 'Solfege' && 'Solfege'}
-          {labelMode === 'Off' && 'Labels Off'}
+        {/* Label mode */}
+        <button onClick={cycleLabelMode} className={btnCls(labelMode !== 'Off')} style={btnStyle(labelMode !== 'Off', THEME.surface, THEME.cyan)}>
+          {labelMode === 'Notes' ? (compact ? 'Not' : 'Notes') : labelMode === 'Solfege' ? (compact ? 'Sol' : 'Solfege') : 'Off'}
         </button>
 
-        {/* PANIC / Stop All Sounds button */}
-        <button
-          onClick={panicStopAll}
-          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-body font-semibold uppercase tracking-wider transition-all duration-150"
-          style={{
-            backgroundColor: THEME.surface,
-            color: THEME.red,
-            border: `1px solid ${THEME.red}40`,
-          }}
-          title="Stop all sounds (ESC)"
+        <div className="w-px h-4 flex-shrink-0" style={{ backgroundColor: THEME.border }} />
+
+        {/* Key selector */}
+        <select
+          value={manualKey}
+          onChange={handleManualKeyChange}
+          className={`rounded-md font-body font-semibold outline-none cursor-pointer flex-shrink-0 ${compact ? 'h-6 px-1 text-[10px]' : 'h-7 px-2 text-xs'}`}
+          style={{ backgroundColor: THEME.surface, color: THEME.textPrimary, border: `1px solid ${THEME.border}` }}
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <rect x="6" y="6" width="12" height="12" rx="1" />
-          </svg>
-          Stop
-        </button>
-      </div>
+          {keyOptions.map((opt) => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
 
-      {/* ================================================================== */}
-      {/*  Key Selection Row                                                  */}
-      {/* ================================================================== */}
-      <div className="flex flex-wrap items-center gap-3">
-        {/* Key Selector */}
-        <div className="flex items-center gap-2">
-          <span
-            className="text-xs font-body uppercase tracking-wider"
-            style={{ color: THEME.textMuted }}
-          >
-            Key
-          </span>
-          <select
-            value={manualKey}
-            onChange={handleManualKeyChange}
-            className="h-8 rounded-lg px-2 text-xs font-body font-semibold outline-none transition-colors cursor-pointer"
-            style={{
-              backgroundColor: THEME.surface,
-              color: THEME.textPrimary,
-              border: `1px solid ${THEME.border}`,
-            }}
-          >
-            {keyOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Key Lock toggle - only play notes in the selected key */}
+        {/* Key Lock */}
         <button
-          onClick={() => {
-            if (scaleNotes.size > 0 || manualKey) {
-              setKeyLock((prev) => !prev);
-            }
-          }}
-          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-body font-semibold uppercase tracking-wider transition-all duration-150"
+          onClick={() => { if (scaleNotes.size > 0 || manualKey) setKeyLock((prev) => !prev); }}
+          className={btnCls(keyLock)}
           style={{
-            backgroundColor: keyLock ? THEME.gold : THEME.surface,
-            color: keyLock ? '#000' : THEME.textMuted,
-            border: `1px solid ${keyLock ? THEME.gold : THEME.border}`,
-            boxShadow: keyLock ? `0 0 12px rgba(245, 158, 11, 0.3)` : 'none',
+            ...btnStyle(keyLock, THEME.gold, THEME.gold),
             opacity: scaleNotes.size > 0 || manualKey ? 1 : 0.5,
           }}
-          title={keyLock ? 'Unlock: allow all notes' : 'Lock: only play notes in the selected key'}
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width={compact ? 10 : 12} height={compact ? 10 : 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             {keyLock ? (
-              <>
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </>
+              <><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></>
             ) : (
-              <>
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 9.9-1" />
-              </>
+              <><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 9.9-1" /></>
             )}
           </svg>
-          {keyLock ? 'Key Locked' : 'Key Lock'}
+          {compact ? (keyLock ? 'Lk' : 'Lk') : keyLock ? 'Locked' : 'Lock'}
         </button>
 
-        {/* Reset button - go back to chromatic */}
+        {/* Reset */}
         {(manualKey || keyLock) && (
           <button
             onClick={() => {
@@ -943,136 +906,140 @@ export default function PianoPanel() {
               resetAutoKey();
               panicStopAll();
             }}
-            className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-body font-semibold uppercase tracking-wider transition-all duration-150"
-            style={{
-              backgroundColor: THEME.surface,
-              color: THEME.textMuted,
-              border: `1px solid ${THEME.border}`,
-            }}
+            className={btnCls(false)}
+            style={{ backgroundColor: THEME.surface, color: THEME.textMuted, border: `1px solid ${THEME.border}` }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-              <path d="M3 3v5h5" />
+            <svg width={compact ? 10 : 12} height={compact ? 10 : 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" />
             </svg>
             Reset
           </button>
         )}
 
-        {/* Auto-detect toggle */}
-        {!manualKey && (
+        {/* Auto-detect */}
+        {!manualKey && !compact && (
           <button
-            onClick={() => {
-              setAutoDetect((prev) => !prev);
-              if (!autoDetect) {
-                resetAutoKey();
-              }
-            }}
-            className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-body font-semibold uppercase tracking-wider transition-all duration-150"
-            style={{
-              backgroundColor: autoDetect ? THEME.accent : THEME.surface,
-              color: autoDetect ? THEME.textPrimary : THEME.textMuted,
-              border: `1px solid ${autoDetect ? THEME.accentBright : THEME.border}`,
-              boxShadow: autoDetect ? `0 0 12px rgba(124, 58, 237, 0.3)` : 'none',
-            }}
+            onClick={() => { setAutoDetect((prev) => !prev); if (!autoDetect) resetAutoKey(); }}
+            className={btnCls(autoDetect)}
+            style={btnStyle(autoDetect, THEME.accent, THEME.accentBright)}
           >
-            Auto Detect
+            Auto
           </button>
         )}
 
-        {/* Current key indicator */}
+        {/* Divider */}
+        <div className="w-px h-4 flex-shrink-0" style={{ backgroundColor: THEME.border }} />
+
+        {/* Stop / Panic */}
+        <button
+          onClick={panicStopAll}
+          className={btnCls(false)}
+          style={{ backgroundColor: THEME.surface, color: THEME.red, border: `1px solid ${THEME.red}40` }}
+          title="Stop all sounds (ESC)"
+        >
+          <svg width={compact ? 10 : 12} height={compact ? 10 : 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <rect x="6" y="6" width="12" height="12" rx="1" />
+          </svg>
+          Stop
+        </button>
+
+        {/* Key indicator */}
         {effectiveKey && (
           <div
-            className="ml-auto flex items-center gap-1.5 rounded-lg px-3 py-1.5"
+            className={`flex items-center gap-1 rounded-md flex-shrink-0 ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}
             style={{ backgroundColor: THEME.surface, border: `1px solid ${THEME.border}` }}
           >
-            <span className="font-display text-sm font-bold" style={{ color: THEME.gold }}>
-              {effectiveKey.root} {effectiveKey.type}
+            <span className={`font-display font-bold ${compact ? 'text-xs' : 'text-sm'}`} style={{ color: THEME.gold }}>
+              {effectiveKey.root} {effectiveKey.type === 'major' ? 'Maj' : 'Min'}
             </span>
             {keyLock && (
-              <span className="text-[10px] font-mono" style={{ color: THEME.gold }}>
-                LOCKED
-              </span>
+              <span className="text-[9px] font-mono" style={{ color: THEME.gold }}>LOCK</span>
             )}
           </div>
         )}
       </div>
 
       {/* ================================================================== */}
-      {/*  Piano Keyboard                                                    */}
+      {/*  Piano Keyboard - fills remaining vertical space                   */}
       {/* ================================================================== */}
       <div
-        className="overflow-x-auto rounded-lg pb-2 scrollbar-thin scrollbar-track-transparent"
-        style={{
-          backgroundColor: THEME.void,
-          scrollbarColor: `${THEME.border} transparent`,
-        }}
+        ref={keyboardContainerRef}
+        className="flex-1 min-h-0 overflow-hidden rounded-lg touch-none"
+        style={{ backgroundColor: THEME.void }}
       >
-        <div
-          className="relative select-none"
-          style={{
-            width: `${keyboardWidth}px`,
-            height: '10rem',
-            minWidth: '100%',
-          }}
-        >
-          {/* ---- White keys layer ---- */}
-          {whiteKeys.map((key, idx) => {
-            const id = noteId(key.note, key.octave);
-            return (
-              <WhiteKey
-                key={id}
-                keyData={key}
-                idx={idx}
-                isActive={activeNotes.has(id)}
-                inScale={isInScale(key.note)}
-                isLocked={isNoteLocked(key.note)}
-                labelMode={labelMode}
-                labelText={getLabel(key)}
-                onDown={triggerNoteOn}
-                onUp={triggerNoteOff}
-                activeNotesRef={activeNotesRef}
-              />
-            );
-          })}
+        {containerWidth > 0 && whiteKeys.length > 0 && (
+          <div
+            className="relative select-none h-full"
+            style={{
+              width: `${keyboardWidth}px`,
+              maxWidth: '100%',
+              touchAction: 'none',
+            }}
+          >
+            {/* White keys */}
+            {whiteKeys.map((key, idx) => {
+              const id = noteId(key.note, key.octave);
+              return (
+                <WhiteKey
+                  key={id}
+                  keyData={key}
+                  idx={idx}
+                  keyWidth={whiteKeyWidth}
+                  isActive={activeNotes.has(id)}
+                  inScale={isInScale(key.note)}
+                  isLocked={isNoteLocked(key.note)}
+                  showLabel={showLabels}
+                  labelText={getLabel(key)}
+                  onDown={triggerNoteOn}
+                  onUp={triggerNoteOff}
+                  activeNotesRef={activeNotesRef}
+                  compact={compact}
+                />
+              );
+            })}
 
-          {/* ---- Black keys layer ---- */}
-          {blackKeys.map((key, idx) => {
-            const id = noteId(key.note, key.octave);
-            return (
-              <BlackKey
-                key={id}
-                keyData={key}
-                isActive={activeNotes.has(id)}
-                isLocked={isNoteLocked(key.note)}
-                leftPx={blackKeyPositions[idx]}
-                labelMode={labelMode}
-                labelText={getLabel(key)}
-                onDown={triggerNoteOn}
-                onUp={triggerNoteOff}
-                activeNotesRef={activeNotesRef}
-              />
-            );
-          })}
+            {/* Black keys */}
+            {blackKeys.map((key, idx) => {
+              const id = noteId(key.note, key.octave);
+              return (
+                <BlackKey
+                  key={id}
+                  keyData={key}
+                  isActive={activeNotes.has(id)}
+                  isLocked={isNoteLocked(key.note)}
+                  leftPx={blackKeyPositions[idx]}
+                  blackKeyWidth={blackKeyWidth}
+                  showLabel={showLabels}
+                  labelText={getLabel(key)}
+                  onDown={triggerNoteOn}
+                  onUp={triggerNoteOff}
+                  activeNotesRef={activeNotesRef}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ================================================================== */}
+      {/*  Keyboard Hints (hidden on mobile)                                 */}
+      {/* ================================================================== */}
+      {!isMobile && (
+        <div className="flex items-center justify-between gap-2 flex-shrink-0 px-1">
+          <span
+            className="text-[10px] font-mono uppercase tracking-widest"
+            style={{ color: THEME.textMuted, opacity: 0.5 }}
+          >
+            A S D F G H J K L ; = white &middot; W E T Y U O P = black &middot; Z/X = octave &middot; ESC = stop
+          </span>
+          <span
+            className="text-[10px] font-mono uppercase tracking-widest"
+            style={{ color: THEME.textMuted, opacity: 0.35 }}
+          >
+            {whiteKeys.length} keys
+          </span>
         </div>
-      </div>
-
-      {/* ================================================================== */}
-      {/*  Keyboard Hint                                                     */}
-      {/* ================================================================== */}
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className="text-[10px] font-mono uppercase tracking-widest"
-          style={{ color: THEME.textMuted, opacity: 0.5 }}
-        >
-          A S D F G H J K L ; = white &middot; W E T Y U O P = black &middot; Z/X = octave &middot; ESC = stop all
-        </span>
-        <span
-          className="text-[10px] font-mono uppercase tracking-widest"
-          style={{ color: THEME.textMuted, opacity: 0.35 }}
-        >
-          {totalWhiteKeys} keys &middot; C{START_OCTAVE}-C{END_OCTAVE}
-        </span>
-      </div>
+      )}
     </div>
   );
 }
