@@ -37,7 +37,7 @@ import type { Beat, RecordingMeta } from '@/types/music';
 // Constants
 // ---------------------------------------------------------------------------
 
-const NUM_VOICES = 8;
+const NUM_VOICES = 16;
 const NUM_STEPS = 16;
 const BEAT_POSITIONS = [0, 4, 8, 12] as const;
 const SCHEDULE_AHEAD_TIME = 0.1;
@@ -48,15 +48,19 @@ const MAX_BPM = 300;
 
 const VOICE_LABELS: string[] = [
   'Kick', 'Snare', 'Hi-Hat', 'Open Hat', 'Clap', 'Rim', 'Tom', 'Crash',
+  'Conga', 'Bongo', 'Shaker', 'Cowbell', 'Agogo', 'Talk Drum', 'Trumpet', 'Bass',
 ];
 
 const VOICE_SHORT: string[] = [
   'Ki', 'Sn', 'HH', 'OH', 'Cl', 'Ri', 'Tm', 'Cr',
+  'Cg', 'Bg', 'Sh', 'Cb', 'Ag', 'TD', 'Tp', 'Bs',
 ];
 
 const VOICE_COLORS: string[] = [
   '#ef4444', '#f59e0b', '#22d3ee', '#06b6d4',
   '#a855f7', '#10b981', '#fbbf24', '#c084fc',
+  '#e67e22', '#d4a574', '#8bc34a', '#ffd700',
+  '#ff6b9d', '#9b59b6', '#e74c3c', '#3498db',
 ];
 
 // ---------------------------------------------------------------------------
@@ -128,6 +132,93 @@ const PRESETS: PresetPattern[] = [
     name: 'Drum & Bass',
     short: 'DnB',
     steps: applyPattern({ 0: [0, 10], 1: [4, 12], 2: [0, 2, 4, 6, 8, 10, 12, 14], 3: [6, 14] }),
+  },
+  // --- African / Gospel presets ---
+  {
+    name: 'Afrobeat',
+    short: 'Afr',
+    steps: applyPattern({
+      0: [4, 10, 14],                           // kick - syncopated, avoids beat 1
+      1: [8],                                     // snare - beat 3 only (Tony Allen)
+      2: [0, 2, 4, 6, 8, 10, 12, 14],           // hihat - straight 8ths
+      3: [6],                                     // openhat - off-beat accent
+      8: [0, 3, 6, 10, 12],                      // conga - rumba pattern
+      9: [2, 5, 8, 13],                          // bongo - counter rhythm
+      10: [1, 3, 5, 7, 9, 11, 13, 15],          // shaker - all off-beat 16ths
+      12: [0, 3, 5, 8, 10, 13],                  // agogo - 3-2 clave bell
+      15: [0, 10],                                // bass - root hits
+    }),
+  },
+  {
+    name: 'Gospel Praise',
+    short: 'Gos',
+    steps: applyPattern({
+      0: [0, 3, 6, 8, 11, 14],                   // kick - busy, driving
+      1: [4, 12],                                  // snare - backbeat
+      2: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], // hihat - every 16th
+      4: [4, 12],                                  // clap - doubles snare
+      7: [0],                                      // crash - downbeat
+      8: [2, 5, 10, 13],                          // conga - syncopated
+      11: [0, 4, 8, 12],                          // cowbell - quarter notes
+      14: [0, 8],                                  // trumpet - phrase accents
+      15: [0, 4, 8, 12],                          // bass - quarter note foundation
+    }),
+  },
+  {
+    name: 'Highlife',
+    short: 'Hlf',
+    steps: applyPattern({
+      0: [0, 8],                                   // kick - beats 1 and 3
+      1: [4, 12],                                  // snare - backbeat
+      2: [0, 2, 4, 6, 8, 10, 12, 14],            // hihat - straight 8ths
+      3: [14],                                     // openhat - fill before 1
+      8: [0, 3, 6, 8, 11, 14],                   // conga - 3+3+2 grouping
+      10: [0, 2, 4, 6, 8, 10, 12, 14],           // shaker - steady 8ths
+      12: [0, 3, 6, 8, 11, 14],                  // agogo - highlife bell
+      15: [0, 6, 8, 14],                          // bass - root movement
+    }),
+  },
+  {
+    name: 'Juju',
+    short: 'Juj',
+    steps: applyPattern({
+      0: [0, 8],                                   // kick - minimal
+      1: [4, 12],                                  // snare - light backbeat
+      2: [0, 4, 8, 12],                           // hihat - quarter notes
+      8: [2, 5, 10, 14],                          // conga - supporting
+      9: [1, 7, 9, 15],                           // bongo - counter-rhythm
+      10: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], // shaker - constant 16ths (sekere)
+      12: [0, 2, 5, 8, 10, 13],                  // agogo - Yoruba bell
+      13: [0, 3, 6, 8, 10, 13, 15],              // talking drum - melodic, busy
+    }),
+  },
+  {
+    name: 'Worship',
+    short: 'Wor',
+    steps: applyPattern({
+      0: [0, 10],                                  // kick - beat 1 + pushed 3
+      1: [8],                                      // snare - half-time beat 3
+      2: [0, 4, 8, 12],                           // hihat - quarter notes
+      3: [6, 14],                                  // openhat - atmosphere
+      4: [8],                                      // clap - reinforces snare
+      13: [0, 5, 10],                             // talking drum - sparse emotive
+      14: [0],                                     // trumpet - opening accent
+      15: [0, 8],                                  // bass - half notes
+    }),
+  },
+  {
+    name: 'Makossa',
+    short: 'Mak',
+    steps: applyPattern({
+      0: [0, 3, 8, 11],                           // kick - bouncy syncopation
+      1: [4, 12],                                  // snare - backbeat
+      2: [0, 2, 4, 6, 8, 10, 12, 14],            // hihat - straight 8ths
+      3: [3, 11],                                  // openhat - accents with kick
+      8: [0, 4, 7, 10, 14],                       // conga - tumbao
+      9: [2, 6, 9, 13],                           // bongo - fills
+      11: [0, 3, 5, 8, 11, 13],                  // cowbell - clave variant
+      15: [0, 3, 6, 8, 11, 14],                  // bass - makossa bass line
+    }),
   },
 ];
 
@@ -861,7 +952,7 @@ export default function DrumsPanel(): React.JSX.Element {
       {/* ------------------------------------------------------------------ */}
       <div className="flex flex-col flex-1 min-h-0 overflow-y-auto" style={{ gap: compact ? '2px' : '3px' }}>
         {DRUM_VOICES.map((voice, voiceIdx) => (
-          <div key={voice.name} className="flex items-stretch" style={{ minHeight: compact ? '28px' : '32px', flex: landscape ? '1 1 0' : '0 0 auto' }}>
+          <div key={voice.name} className="flex items-stretch" style={{ minHeight: compact ? (landscape ? '22px' : '28px') : '32px', flex: landscape ? '1 1 0' : '0 0 auto' }}>
             {/* Voice label - tap to preview */}
             <button
               onClick={() => previewVoice(voiceIdx)}

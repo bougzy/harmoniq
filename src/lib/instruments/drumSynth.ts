@@ -9,6 +9,7 @@ export { getAudioContext };
 // ---------------------------------------------------------------------------
 
 export const DRUM_VOICES: Array<{ name: string; color: string }> = [
+  // Classic kit
   { name: 'kick', color: '#ef4444' },
   { name: 'snare', color: '#f59e0b' },
   { name: 'hihat', color: '#22d3ee' },
@@ -17,6 +18,15 @@ export const DRUM_VOICES: Array<{ name: string; color: string }> = [
   { name: 'rim', color: '#10b981' },
   { name: 'tom', color: '#fbbf24' },
   { name: 'crash', color: '#c084fc' },
+  // African percussion & melodic hits
+  { name: 'conga', color: '#e67e22' },
+  { name: 'bongo', color: '#d4a574' },
+  { name: 'shaker', color: '#8bc34a' },
+  { name: 'cowbell', color: '#ffd700' },
+  { name: 'agogo', color: '#ff6b9d' },
+  { name: 'talkdrum', color: '#9b59b6' },
+  { name: 'trumpet', color: '#e74c3c' },
+  { name: 'bass', color: '#3498db' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -47,7 +57,7 @@ function prewarmNoiseBuffers(ctx: AudioContext): void {
   if (prewarmed) return;
   prewarmed = true;
   // Pre-generate noise buffers for all drum durations
-  const durations = [0.1, 0.2, 0.3, 0.5, 2.0];
+  const durations = [0.1, 0.15, 0.2, 0.3, 0.5, 2.0];
   for (const d of durations) {
     getCachedNoiseBuffer(ctx, d);
   }
@@ -397,6 +407,337 @@ function synthCrash(
 }
 
 // ---------------------------------------------------------------------------
+// 9. Conga - pitched body drum with slap transient
+// ---------------------------------------------------------------------------
+
+function synthConga(time: number, destination: AudioNode, velocity: number): void {
+  const ctx = destination.context as AudioContext;
+
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(280, time);
+  osc.frequency.exponentialRampToValueAtTime(180, time + 0.08);
+
+  const bodyGain = ctx.createGain();
+  bodyGain.gain.setValueAtTime(0, time);
+  bodyGain.gain.linearRampToValueAtTime(velocity * 0.9, time + 0.002);
+  bodyGain.gain.exponentialRampToValueAtTime(0.001, time + 0.35);
+
+  osc.connect(bodyGain);
+  bodyGain.connect(destination);
+  osc.start(time);
+  osc.stop(time + 0.45);
+
+  // Slap transient
+  const noiseBuffer = getCachedNoiseBuffer(ctx, 0.1);
+  const noiseSrc = ctx.createBufferSource();
+  noiseSrc.buffer = noiseBuffer;
+
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1800, time);
+  bp.Q.setValueAtTime(2.0, time);
+
+  const slapGain = ctx.createGain();
+  slapGain.gain.setValueAtTime(velocity * 0.3, time);
+  slapGain.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
+
+  noiseSrc.connect(bp);
+  bp.connect(slapGain);
+  slapGain.connect(destination);
+  noiseSrc.start(time);
+  noiseSrc.stop(time + 0.1);
+}
+
+// ---------------------------------------------------------------------------
+// 10. Bongo - higher pitched hand drum with click transient
+// ---------------------------------------------------------------------------
+
+function synthBongo(time: number, destination: AudioNode, velocity: number): void {
+  const ctx = destination.context as AudioContext;
+
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(420, time);
+  osc.frequency.exponentialRampToValueAtTime(280, time + 0.05);
+
+  const bodyGain = ctx.createGain();
+  bodyGain.gain.setValueAtTime(0, time);
+  bodyGain.gain.linearRampToValueAtTime(velocity * 0.85, time + 0.001);
+  bodyGain.gain.exponentialRampToValueAtTime(0.001, time + 0.2);
+
+  osc.connect(bodyGain);
+  bodyGain.connect(destination);
+  osc.start(time);
+  osc.stop(time + 0.3);
+
+  // Click transient
+  const noiseBuffer = getCachedNoiseBuffer(ctx, 0.1);
+  const noiseSrc = ctx.createBufferSource();
+  noiseSrc.buffer = noiseBuffer;
+
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.setValueAtTime(3000, time);
+
+  const clickGain = ctx.createGain();
+  clickGain.gain.setValueAtTime(velocity * 0.2, time);
+  clickGain.gain.exponentialRampToValueAtTime(0.001, time + 0.025);
+
+  noiseSrc.connect(hp);
+  hp.connect(clickGain);
+  clickGain.connect(destination);
+  noiseSrc.start(time);
+  noiseSrc.stop(time + 0.1);
+}
+
+// ---------------------------------------------------------------------------
+// 11. Shaker - dual bandpass filtered noise (sekere/cabasa)
+// ---------------------------------------------------------------------------
+
+function synthShaker(time: number, destination: AudioNode, velocity: number): void {
+  const ctx = destination.context as AudioContext;
+  const duration = 0.15;
+  const noiseBuffer = getCachedNoiseBuffer(ctx, duration);
+
+  // Low band
+  const ns1 = ctx.createBufferSource();
+  ns1.buffer = noiseBuffer;
+  const bp1 = ctx.createBiquadFilter();
+  bp1.type = 'bandpass';
+  bp1.frequency.setValueAtTime(8000, time);
+  bp1.Q.setValueAtTime(1.5, time);
+  const g1 = ctx.createGain();
+  g1.gain.setValueAtTime(velocity * 0.4, time);
+  g1.gain.exponentialRampToValueAtTime(0.001, time + 0.08);
+  ns1.connect(bp1);
+  bp1.connect(g1);
+  g1.connect(destination);
+  ns1.start(time);
+  ns1.stop(time + duration);
+
+  // High band
+  const ns2 = ctx.createBufferSource();
+  ns2.buffer = noiseBuffer;
+  const bp2 = ctx.createBiquadFilter();
+  bp2.type = 'bandpass';
+  bp2.frequency.setValueAtTime(12000, time);
+  bp2.Q.setValueAtTime(1.0, time);
+  const g2 = ctx.createGain();
+  g2.gain.setValueAtTime(velocity * 0.3, time);
+  g2.gain.exponentialRampToValueAtTime(0.001, time + 0.06);
+  ns2.connect(bp2);
+  bp2.connect(g2);
+  g2.connect(destination);
+  ns2.start(time);
+  ns2.stop(time + duration);
+}
+
+// ---------------------------------------------------------------------------
+// 12. Cowbell - two detuned square waves through bandpass (808-style)
+// ---------------------------------------------------------------------------
+
+function synthCowbell(time: number, destination: AudioNode, velocity: number): void {
+  const ctx = destination.context as AudioContext;
+
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(2000, time);
+  bp.Q.setValueAtTime(3.0, time);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, time);
+  gain.gain.linearRampToValueAtTime(velocity * 0.5, time + 0.001);
+  gain.gain.exponentialRampToValueAtTime(0.001, time + 0.4);
+
+  bp.connect(gain);
+  gain.connect(destination);
+
+  for (const freq of [560, 845]) {
+    const osc = ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(freq, time);
+    osc.connect(bp);
+    osc.start(time);
+    osc.stop(time + 0.5);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 13. Agogo bell - Yoruba double bell
+// ---------------------------------------------------------------------------
+
+function synthAgogo(time: number, destination: AudioNode, velocity: number): void {
+  const ctx = destination.context as AudioContext;
+
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(900, time);
+  bp.Q.setValueAtTime(2.0, time);
+  bp.connect(destination);
+
+  // Low bell
+  const osc1 = ctx.createOscillator();
+  osc1.type = 'sine';
+  osc1.frequency.setValueAtTime(690, time);
+  const g1 = ctx.createGain();
+  g1.gain.setValueAtTime(velocity * 0.45, time);
+  g1.gain.exponentialRampToValueAtTime(0.001, time + 0.5);
+  osc1.connect(g1);
+  g1.connect(bp);
+  osc1.start(time);
+  osc1.stop(time + 0.6);
+
+  // High bell
+  const osc2 = ctx.createOscillator();
+  osc2.type = 'sine';
+  osc2.frequency.setValueAtTime(1040, time);
+  const g2 = ctx.createGain();
+  g2.gain.setValueAtTime(velocity * 0.35, time);
+  g2.gain.exponentialRampToValueAtTime(0.001, time + 0.35);
+  osc2.connect(g2);
+  g2.connect(bp);
+  osc2.start(time);
+  osc2.stop(time + 0.45);
+}
+
+// ---------------------------------------------------------------------------
+// 14. Talking drum (dundun) - characteristic rise-fall pitch sweep
+// ---------------------------------------------------------------------------
+
+function synthTalkingDrum(time: number, destination: AudioNode, velocity: number): void {
+  const ctx = destination.context as AudioContext;
+
+  // Body with pitch rise-fall (the "talking" effect)
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(150, time);
+  osc.frequency.exponentialRampToValueAtTime(400, time + 0.08);
+  osc.frequency.exponentialRampToValueAtTime(120, time + 0.4);
+
+  const bodyGain = ctx.createGain();
+  bodyGain.gain.setValueAtTime(0, time);
+  bodyGain.gain.linearRampToValueAtTime(velocity * 0.9, time + 0.003);
+  bodyGain.gain.setValueAtTime(velocity * 0.85, time + 0.1);
+  bodyGain.gain.exponentialRampToValueAtTime(0.001, time + 0.5);
+
+  osc.connect(bodyGain);
+  bodyGain.connect(destination);
+  osc.start(time);
+  osc.stop(time + 0.6);
+
+  // Strike transient
+  const noiseBuffer = getCachedNoiseBuffer(ctx, 0.1);
+  const noiseSrc = ctx.createBufferSource();
+  noiseSrc.buffer = noiseBuffer;
+
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1500, time);
+  bp.Q.setValueAtTime(1.5, time);
+
+  const strikeGain = ctx.createGain();
+  strikeGain.gain.setValueAtTime(velocity * 0.25, time);
+  strikeGain.gain.exponentialRampToValueAtTime(0.001, time + 0.03);
+
+  noiseSrc.connect(bp);
+  bp.connect(strikeGain);
+  strikeGain.connect(destination);
+  noiseSrc.start(time);
+  noiseSrc.stop(time + 0.1);
+}
+
+// ---------------------------------------------------------------------------
+// 15. Trumpet stab - sawtooth through dual formant filters
+// ---------------------------------------------------------------------------
+
+function synthTrumpetStab(time: number, destination: AudioNode, velocity: number): void {
+  const ctx = destination.context as AudioContext;
+
+  const osc = ctx.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(440, time);
+
+  // Formant 1 (~800 Hz, "ah" vowel)
+  const f1 = ctx.createBiquadFilter();
+  f1.type = 'bandpass';
+  f1.frequency.setValueAtTime(800, time);
+  f1.Q.setValueAtTime(5.0, time);
+  const fg1 = ctx.createGain();
+  fg1.gain.setValueAtTime(0.5, time);
+
+  // Formant 2 (~2800 Hz, brightness)
+  const f2 = ctx.createBiquadFilter();
+  f2.type = 'bandpass';
+  f2.frequency.setValueAtTime(2800, time);
+  f2.Q.setValueAtTime(5.0, time);
+  const fg2 = ctx.createGain();
+  fg2.gain.setValueAtTime(0.5, time);
+
+  // Output envelope
+  const outGain = ctx.createGain();
+  outGain.gain.setValueAtTime(0, time);
+  outGain.gain.linearRampToValueAtTime(velocity * 0.6, time + 0.005);
+  outGain.gain.setValueAtTime(velocity * 0.5, time + 0.08);
+  outGain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+
+  osc.connect(f1);
+  osc.connect(f2);
+  f1.connect(fg1);
+  f2.connect(fg2);
+  fg1.connect(outGain);
+  fg2.connect(outGain);
+  outGain.connect(destination);
+
+  osc.start(time);
+  osc.stop(time + 0.25);
+}
+
+// ---------------------------------------------------------------------------
+// 16. Bass hit - low sine + sub-octave with light waveshaping
+// ---------------------------------------------------------------------------
+
+function synthBassHit(time: number, destination: AudioNode, velocity: number): void {
+  const ctx = destination.context as AudioContext;
+
+  // Main oscillator with pitch drop
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(80, time);
+  osc.frequency.exponentialRampToValueAtTime(55, time + 0.15);
+
+  const waveshaper = ctx.createWaveShaper();
+  waveshaper.curve = getKickCurve() as Float32Array<ArrayBuffer>;
+  waveshaper.oversample = '2x';
+
+  const mainGain = ctx.createGain();
+  mainGain.gain.setValueAtTime(0, time);
+  mainGain.gain.linearRampToValueAtTime(velocity * 0.8, time + 0.003);
+  mainGain.gain.exponentialRampToValueAtTime(0.001, time + 0.4);
+
+  osc.connect(waveshaper);
+  waveshaper.connect(mainGain);
+  mainGain.connect(destination);
+  osc.start(time);
+  osc.stop(time + 0.5);
+
+  // Sub-oscillator one octave below
+  const sub = ctx.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(40, time);
+  sub.frequency.exponentialRampToValueAtTime(27.5, time + 0.15);
+
+  const subGain = ctx.createGain();
+  subGain.gain.setValueAtTime(velocity * 0.4, time);
+  subGain.gain.exponentialRampToValueAtTime(0.001, time + 0.35);
+
+  sub.connect(subGain);
+  subGain.connect(destination);
+  sub.start(time);
+  sub.stop(time + 0.45);
+}
+
+// ---------------------------------------------------------------------------
 // Voice dispatch map
 // ---------------------------------------------------------------------------
 
@@ -415,6 +756,14 @@ const voiceMap: Record<string, DrumSynthFn> = {
   rim: synthRim,
   tom: synthTom,
   crash: synthCrash,
+  conga: synthConga,
+  bongo: synthBongo,
+  shaker: synthShaker,
+  cowbell: synthCowbell,
+  agogo: synthAgogo,
+  talkdrum: synthTalkingDrum,
+  trumpet: synthTrumpetStab,
+  bass: synthBassHit,
 };
 
 // ---------------------------------------------------------------------------
