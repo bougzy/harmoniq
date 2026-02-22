@@ -27,6 +27,7 @@ export const DRUM_VOICES: Array<{ name: string; color: string }> = [
   { name: 'talkdrum', color: '#9b59b6' },
   { name: 'trumpet', color: '#e74c3c' },
   { name: 'bass', color: '#3498db' },
+  { name: 'bassguitar', color: '#1abc9c' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -738,6 +739,71 @@ function synthBassHit(time: number, destination: AudioNode, velocity: number): v
 }
 
 // ---------------------------------------------------------------------------
+// 17. Bass guitar - plucked electric bass with harmonics and lowpass filter
+// ---------------------------------------------------------------------------
+
+function synthBassGuitar(time: number, destination: AudioNode, velocity: number): void {
+  const ctx = destination.context as AudioContext;
+
+  // Fundamental - sawtooth for rich harmonics (E2 = ~82 Hz)
+  const osc = ctx.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(82.41, time);
+
+  // Second oscillator - slight detune for thickness
+  const osc2 = ctx.createOscillator();
+  osc2.type = 'square';
+  osc2.frequency.setValueAtTime(82.41, time);
+  const osc2Gain = ctx.createGain();
+  osc2Gain.gain.setValueAtTime(velocity * 0.15, time);
+  osc2Gain.gain.exponentialRampToValueAtTime(0.001, time + 0.3);
+
+  // Lowpass filter with quick sweep down (pluck character)
+  const lpf = ctx.createBiquadFilter();
+  lpf.type = 'lowpass';
+  lpf.frequency.setValueAtTime(1800, time);
+  lpf.frequency.exponentialRampToValueAtTime(300, time + 0.12);
+  lpf.Q.setValueAtTime(2.5, time);
+  lpf.Q.linearRampToValueAtTime(0.5, time + 0.1);
+
+  // Pluck transient - noise burst for finger/pick attack
+  const noiseBuffer = getCachedNoiseBuffer(ctx, 0.1);
+  const noiseSrc = ctx.createBufferSource();
+  noiseSrc.buffer = noiseBuffer;
+  const pluckBP = ctx.createBiquadFilter();
+  pluckBP.type = 'bandpass';
+  pluckBP.frequency.setValueAtTime(2200, time);
+  pluckBP.Q.setValueAtTime(3.0, time);
+  const pluckGain = ctx.createGain();
+  pluckGain.gain.setValueAtTime(velocity * 0.2, time);
+  pluckGain.gain.exponentialRampToValueAtTime(0.001, time + 0.02);
+
+  noiseSrc.connect(pluckBP);
+  pluckBP.connect(pluckGain);
+  pluckGain.connect(destination);
+  noiseSrc.start(time);
+  noiseSrc.stop(time + 0.1);
+
+  // Amplitude envelope - quick attack, moderate sustain, natural release
+  const outGain = ctx.createGain();
+  outGain.gain.setValueAtTime(0, time);
+  outGain.gain.linearRampToValueAtTime(velocity * 0.7, time + 0.003);
+  outGain.gain.setValueAtTime(velocity * 0.6, time + 0.05);
+  outGain.gain.exponentialRampToValueAtTime(0.001, time + 0.6);
+
+  osc.connect(lpf);
+  osc2.connect(osc2Gain);
+  osc2Gain.connect(lpf);
+  lpf.connect(outGain);
+  outGain.connect(destination);
+
+  osc.start(time);
+  osc.stop(time + 0.7);
+  osc2.start(time);
+  osc2.stop(time + 0.4);
+}
+
+// ---------------------------------------------------------------------------
 // Voice dispatch map
 // ---------------------------------------------------------------------------
 
@@ -764,6 +830,7 @@ const voiceMap: Record<string, DrumSynthFn> = {
   talkdrum: synthTalkingDrum,
   trumpet: synthTrumpetStab,
   bass: synthBassHit,
+  bassguitar: synthBassGuitar,
 };
 
 // ---------------------------------------------------------------------------

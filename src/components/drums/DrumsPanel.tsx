@@ -37,7 +37,7 @@ import type { Beat, RecordingMeta } from '@/types/music';
 // Constants
 // ---------------------------------------------------------------------------
 
-const NUM_VOICES = 16;
+const NUM_VOICES = 17;
 const NUM_STEPS = 16;
 const BEAT_POSITIONS = [0, 4, 8, 12] as const;
 const SCHEDULE_AHEAD_TIME = 0.1;
@@ -49,11 +49,13 @@ const MAX_BPM = 300;
 const VOICE_LABELS: string[] = [
   'Kick', 'Snare', 'Hi-Hat', 'Open Hat', 'Clap', 'Rim', 'Tom', 'Crash',
   'Conga', 'Bongo', 'Shaker', 'Cowbell', 'Agogo', 'Talk Drum', 'Trumpet', 'Bass',
+  'Bass Gtr',
 ];
 
 const VOICE_SHORT: string[] = [
   'Ki', 'Sn', 'HH', 'OH', 'Cl', 'Ri', 'Tm', 'Cr',
   'Cg', 'Bg', 'Sh', 'Cb', 'Ag', 'TD', 'Tp', 'Bs',
+  'BG',
 ];
 
 const VOICE_COLORS: string[] = [
@@ -61,6 +63,7 @@ const VOICE_COLORS: string[] = [
   '#a855f7', '#10b981', '#fbbf24', '#c084fc',
   '#e67e22', '#d4a574', '#8bc34a', '#ffd700',
   '#ff6b9d', '#9b59b6', '#e74c3c', '#3498db',
+  '#1abc9c',
 ];
 
 // ---------------------------------------------------------------------------
@@ -147,6 +150,7 @@ const PRESETS: PresetPattern[] = [
       10: [1, 3, 5, 7, 9, 11, 13, 15],          // shaker - all off-beat 16ths
       12: [0, 3, 5, 8, 10, 13],                  // agogo - 3-2 clave bell
       15: [0, 10],                                // bass - root hits
+      16: [0, 4, 10, 14],                          // bass guitar - groove line
     }),
   },
   {
@@ -162,6 +166,7 @@ const PRESETS: PresetPattern[] = [
       11: [0, 4, 8, 12],                          // cowbell - quarter notes
       14: [0, 8],                                  // trumpet - phrase accents
       15: [0, 4, 8, 12],                          // bass - quarter note foundation
+      16: [0, 3, 6, 8, 11, 14],                    // bass guitar - walking gospel bass
     }),
   },
   {
@@ -176,6 +181,7 @@ const PRESETS: PresetPattern[] = [
       10: [0, 2, 4, 6, 8, 10, 12, 14],           // shaker - steady 8ths
       12: [0, 3, 6, 8, 11, 14],                  // agogo - highlife bell
       15: [0, 6, 8, 14],                          // bass - root movement
+      16: [0, 3, 6, 8, 11, 14],                    // bass guitar - highlife bass line
     }),
   },
   {
@@ -218,6 +224,7 @@ const PRESETS: PresetPattern[] = [
       9: [2, 6, 9, 13],                           // bongo - fills
       11: [0, 3, 5, 8, 11, 13],                  // cowbell - clave variant
       15: [0, 3, 6, 8, 11, 14],                  // bass - makossa bass line
+      16: [0, 3, 8, 11, 14],                       // bass guitar - bouncy makossa line
     }),
   },
 ];
